@@ -56,3 +56,12 @@ export function printPaused(): void {
 export function printNoGoal(): void {
   console.log(chalk.dim('\n  No active goal. Set one with: claude-goal set "<your goal>"\n'));
 }
+
+export function printVerifying(): void {
+  console.log(chalk.dim('\n  Verifying goal is genuinely complete...'));
+}
+
+export function printVerifyFailed(reason: string): void {
+  console.log(chalk.yellow(`  ↻ Not verified: ${reason}`));
+  console.log(chalk.dim('  Continuing toward goal...\n'));
+}

@@ -1,5 +1,7 @@
 import { spawnSync } from 'child_process';
 import { GoalState, RunRecord, saveState } from './state.js';
+import { readProgress, getGitDiff, getGitLog, appendProgress } from './progress.js';
+import type { ProjectContext, TestResult } from './context.js';
 
 export interface RunResult {
   output: string;
@@ -26,38 +28,77 @@ export function runClaude(prompt: string, projectDir: string, timeoutMs: number 
   };
 }
 
-export function buildRunPrompt(state: GoalState): string {
-  const prior = state.last_progress_summary
-    ? `\n\nProgress so far (from prior runs):\n${state.last_progress_summary}`
-    : '';
-
+export function buildRunPrompt(
+  state: GoalState,
+  ctx: ProjectContext,
+  runDir: string
+): string {
   const runNum = state.runs.length + 1;
 
-  return `You are working toward a persistent goal. This is run #${runNum}.
+  const projectBlock = [
+    ctx.readme ? `README:\n${ctx.readme}` : '',
+    ctx.packageInfo ? `Package: ${ctx.packageInfo}` : '',
+    ctx.language !== 'unknown' ? `Language: ${ctx.language}` : '',
+    ctx.testCommand ? `Test command: ${ctx.testCommand}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 
-Goal: ${state.goal}
-${prior}
+  const priorProgress = readProgress(runDir);
+  const gitDiff = getGitDiff(runDir, 3000);
+  const gitLog = getGitLog(runDir);
 
-Work toward the goal now. Make concrete changes — edit files, run tests, fix failures.
-After completing as much as you can this run, output a brief summary of what was done and what remains.
-End your response with one of:
-- GOAL_COMPLETE if the goal is fully achieved
-- GOAL_INCOMPLETE if more work remains`;
+  const priorBlock = priorProgress
+    ? `Prior run log (CLAUDE_GOAL_PROGRESS.md):\n${priorProgress}`
+    : '';
+
+  const diffBlock = gitDiff
+    ? `Current code changes vs original:\n\`\`\`diff\n${gitDiff}\n\`\`\``
+    : '';
+
+  const logBlock = gitLog ? `Commits so far:\n${gitLog}` : '';
+
+  const sections = [
+    `You are working toward a persistent coding goal. This is run #${runNum}.`,
+    `GOAL: ${state.goal}`,
+    projectBlock && `PROJECT CONTEXT:\n${projectBlock}`,
+    priorBlock && `PRIOR PROGRESS:\n${priorBlock}`,
+    diffBlock && `CODE STATE:\n${diffBlock}`,
+    logBlock && `GIT LOG:\n${logBlock}`,
+    `INSTRUCTIONS:
+Work toward the goal. Make concrete changes to the codebase.
+${ctx.testCommand ? `After making changes, run \`${ctx.testCommand}\` and report the results.` : ''}
+Do not repeat work that was already done in prior runs.
+End your response with a brief summary of what you did this run, then one of:
+- GOAL_COMPLETE — the goal is fully and verifiably achieved
+- GOAL_INCOMPLETE — more work remains (explain what)`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  return sections;
 }
 
-export function extractProgressSummary(output: string): string {
+export function extractWorkSummary(output: string): string {
   const lines = output.trim().split('\n');
-  // Take the last 30 lines as the summary — captures what was done + status marker
-  return lines.slice(-30).join('\n');
+  return lines.slice(-25).join('\n');
 }
 
 export function isComplete(output: string): boolean {
-  return output.includes('GOAL_COMPLETE');
+  return output.includes('GOAL_COMPLETE') && !output.includes('GOAL_INCOMPLETE');
 }
 
-export function recordRun(state: GoalState, result: RunResult): RunRecord {
-  const summary = extractProgressSummary(result.output);
+export function recordRun(
+  state: GoalState,
+  result: RunResult,
+  runDir: string,
+  testResult: TestResult | null
+): RunRecord {
+  const summary = extractWorkSummary(result.output);
   const complete = isComplete(result.output);
+  const status = complete ? 'GOAL_COMPLETE' : 'GOAL_INCOMPLETE';
+
+  appendProgress(runDir, state.runs.length + 1, summary, testResult, status);
 
   const record: RunRecord = {
     run: state.runs.length + 1,
@@ -70,10 +111,7 @@ export function recordRun(state: GoalState, result: RunResult): RunRecord {
 
   state.runs.push(record);
   state.last_progress_summary = summary;
-
-  if (complete) {
-    state.status = 'completed';
-  }
+  if (complete) state.status = 'completed';
 
   saveState(state);
   return record;

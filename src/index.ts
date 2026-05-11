@@ -23,12 +23,14 @@ program
   .option('-t, --timeout <seconds>', 'timeout per run in seconds', (v) => parseInt(v), 600)
   .option('-l, --local', 'store state in .claude-goal/ (project-local) instead of ~/.claude-goal/', false)
   .option('-s, --slack-webhook <url>', 'Slack webhook URL to notify on completion')
+  .option('--no-verify', 'skip verification step after GOAL_COMPLETE')
   .action(async (goal: string, opts) => {
     await setGoal(goal, {
       maxRuns: opts.maxRuns,
       timeout: opts.timeout,
       local: opts.local,
       slackWebhook: opts.slackWebhook,
+      noVerify: !opts.verify,
     });
   });
 
@@ -37,8 +39,9 @@ program
   .description('Resume a paused or interrupted goal')
   .option('-t, --timeout <seconds>', 'timeout per run in seconds', (v) => parseInt(v), 600)
   .option('-s, --slack-webhook <url>', 'Slack webhook URL to notify on completion')
+  .option('--no-verify', 'skip verification step after GOAL_COMPLETE')
   .action(async (opts) => {
-    await resumeGoal({ timeout: opts.timeout, slackWebhook: opts.slackWebhook });
+    await resumeGoal({ timeout: opts.timeout, slackWebhook: opts.slackWebhook, noVerify: !opts.verify });
   });
 
 program
