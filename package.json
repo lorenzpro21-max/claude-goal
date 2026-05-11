@@ -1,0 +1,37 @@
+{
+  "name": "claude-goal",
+  "version": "0.1.0",
+  "description": "Persistent goal-pursuit for Claude Code — set a goal, walk away, come back to results",
+  "keywords": ["claude", "claude-code", "ai", "coding-agent", "automation", "goal"],
+  "homepage": "https://github.com/lorenzmenendez/claude-goal",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "claude-goal": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "commander": "^12.1.0",
+    "ora": "^8.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "files": [
+    "dist/**/*",
+    "README.md",
+    "LICENSE"
+  ]
+}

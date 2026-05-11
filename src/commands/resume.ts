@@ -1,0 +1,92 @@
+import ora from 'ora';
+import chalk from 'chalk';
+import { loadState, saveState } from '../core/state.js';
+import { buildRunPrompt, recordRun, runClaude } from '../core/runner.js';
+import { notifyComplete, notifySlack } from '../utils/notify.js';
+import {
+  printMaxRunsReached,
+  printNoGoal,
+  printRunComplete,
+  printRunHeader,
+} from '../utils/display.js';
+
+interface ResumeOptions {
+  timeout: number;
+  slackWebhook?: string;
+}
+
+export async function resumeGoal(opts: ResumeOptions): Promise<void> {
+  const state = loadState();
+
+  if (!state) {
+    printNoGoal();
+    return;
+  }
+
+  if (state.status === 'completed') {
+    console.log(chalk.green('\n  Goal already completed.'));
+    return;
+  }
+
+  if (state.status === 'running') {
+    console.log(chalk.yellow('\n  Goal is already running in another process.'));
+    return;
+  }
+
+  state.status = 'running';
+  saveState(state);
+
+  const runDir = state.worktree_path ?? state.project_dir;
+
+  if (state.branch_name) {
+    console.log(chalk.dim(`\n  Resuming on branch ${chalk.italic(state.branch_name)}`));
+  }
+  console.log(chalk.cyan('  Resuming goal: ') + chalk.bold(state.goal));
+  console.log(chalk.dim(`  ${state.runs.length} run(s) completed so far\n`));
+
+  let runNum = state.runs.length;
+
+  while (state.status === 'running') {
+    runNum++;
+
+    if (state.max_runs > 0 && runNum > state.max_runs) {
+      printMaxRunsReached(state.max_runs);
+      state.status = 'paused';
+      saveState(state);
+      break;
+    }
+
+    printRunHeader(runNum, state.goal);
+
+    const spinner = ora({ text: 'Claude is working...', color: 'cyan' }).start();
+    const prompt = buildRunPrompt(state);
+    const result = runClaude(prompt, runDir, opts.timeout * 1000);
+    spinner.stop();
+
+    const lines = result.output.trim().split('\n');
+    console.log(lines.slice(-15).join('\n'));
+
+    const record = recordRun(state, result);
+    printRunComplete(runNum, record.complete);
+
+    if (record.complete) {
+      notifyComplete(state.goal);
+      if (opts.slackWebhook) await notifySlack(opts.slackWebhook, state.goal, runNum);
+
+      if (state.branch_name) {
+        console.log(
+          chalk.bold('\n  Review & merge:\n') +
+          chalk.cyan(`    git diff main...${state.branch_name}\n`) +
+          chalk.cyan(`    git merge ${state.branch_name}\n`)
+        );
+      }
+      break;
+    }
+
+    const fresh = loadState();
+    if (fresh?.status === 'paused') {
+      console.log('\n  Detected pause signal — stopping.');
+      break;
+    }
+  }
+}
