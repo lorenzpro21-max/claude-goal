@@ -2,12 +2,19 @@
   "name": "claude-goal",
   "version": "0.1.0",
   "description": "Persistent goal-pursuit for Claude Code — set a goal, walk away, come back to results",
-  "keywords": ["claude", "claude-code", "ai", "coding-agent", "automation", "goal"],
+  "keywords": [
+    "claude",
+    "claude-code",
+    "ai",
+    "coding-agent",
+    "automation",
+    "goal"
+  ],
   "homepage": "https://github.com/lorenzmenendez/claude-goal",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "claude-goal": "./dist/index.js"
+    "claude-goal": "dist/index.js"
   },
   "main": "./dist/index.js",
   "scripts": {
